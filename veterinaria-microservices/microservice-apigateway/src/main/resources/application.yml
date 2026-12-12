@@ -1,5 +1,9 @@
 spring:
   application:
     name: apigateway-msvc
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
   config:
     import: optional:configserver:http://localhost:8888
