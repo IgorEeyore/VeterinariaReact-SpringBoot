@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react"
+import type { FormEvent } from "react"
+import { Modal } from "react-bootstrap"
 
 interface MensajeContacto {
   id: number
@@ -22,6 +24,8 @@ function GestionContacto() {
       return []
     }
   })
+  const [mensajeAResponder, setMensajeAResponder] = useState<MensajeContacto | null>(null)
+  const [textoRespuesta, setTextoRespuesta] = useState("")
 
   useEffect(() => {
     const cargarMensajes = async () => {
@@ -46,7 +50,7 @@ function GestionContacto() {
     cargarMensajes()
   }, [])
 
-  const marcarLeido = async (item: MensajeContacto) => {
+  const marcarLeido = async (item: MensajeContacto): Promise<boolean> => {
     const token = localStorage.getItem("tokenSanMarcos")
     let actualizado: MensajeContacto = { ...item, leido: true }
 
@@ -59,7 +63,7 @@ function GestionContacto() {
       if (!respuesta.ok) {
         const errorData = await respuesta.json().catch(() => null)
         alert(errorData?.mensaje || "No se pudo actualizar el estado del mensaje.")
-        return
+        return false
       }
 
       const data = await respuesta.json().catch(() => null)
@@ -73,6 +77,7 @@ function GestionContacto() {
     const nuevaLista = mensajes.map((m) => (m.id === item.id ? actualizado : m))
     setMensajes(nuevaLista)
     localStorage.setItem("mensajesContactoSanMarcos", JSON.stringify(nuevaLista))
+    return true
   }
 
   const eliminarMensaje = async (item: MensajeContacto) => {
@@ -99,6 +104,34 @@ function GestionContacto() {
     const filtrados = mensajes.filter((m) => m.id !== item.id)
     setMensajes(filtrados)
     localStorage.setItem("mensajesContactoSanMarcos", JSON.stringify(filtrados))
+  }
+
+  const abrirModalRespuesta = (item: MensajeContacto) => {
+    setMensajeAResponder(item)
+    setTextoRespuesta("")
+  }
+
+  const cerrarModalRespuesta = () => {
+    setMensajeAResponder(null)
+    setTextoRespuesta("")
+  }
+
+  const enviarRespuesta = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!mensajeAResponder) return
+
+    if (!textoRespuesta.trim()) {
+      alert("Debes escribir un mensaje de respuesta antes de enviar.")
+      return
+    }
+
+    if (!mensajeAResponder.leido) {
+      const actualizado = await marcarLeido(mensajeAResponder)
+      if (!actualizado) return
+    }
+
+    alert("Mensaje enviado")
+    cerrarModalRespuesta()
   }
 
   const formatearFecha = (fecha?: string) => {
@@ -157,6 +190,13 @@ function GestionContacto() {
                 </td>
                 <td className="text-center">
                   <div className="d-flex justify-content-center gap-1 flex-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary"
+                      onClick={() => abrirModalRespuesta(m)}
+                    >
+                      Responder
+                    </button>
                     {!m.leido && (
                       <button
                         type="button"
@@ -180,6 +220,63 @@ function GestionContacto() {
           </tbody>
         </table>
       </div>
+
+      <Modal show={mensajeAResponder !== null} onHide={cerrarModalRespuesta} centered>
+        <Modal.Header closeButton>
+          <Modal.Title className="fw-bold" style={{ color: "#2D3161" }}>
+            Responder Mensaje de Contacto
+          </Modal.Title>
+        </Modal.Header>
+        <form onSubmit={enviarRespuesta}>
+          <Modal.Body>
+            {mensajeAResponder && (
+              <>
+                <div className="bg-light rounded-3 p-3 mb-3">
+                  <div className="small text-muted mb-1">
+                    <strong>Para:</strong> {mensajeAResponder.nombre} ({mensajeAResponder.correo})
+                  </div>
+                  <div className="small text-muted mb-2">
+                    <strong>Asunto:</strong> {mensajeAResponder.asunto}
+                  </div>
+                  <div className="small border-top pt-2">
+                    <strong>Mensaje recibido:</strong> {mensajeAResponder.mensaje}
+                  </div>
+                </div>
+                <div className="mb-2">
+                  <label htmlFor="respuestaContacto" className="form-label fw-semibold">
+                    Tu respuesta <span className="text-danger">(*)</span>
+                  </label>
+                  <textarea
+                    id="respuestaContacto"
+                    className="form-control"
+                    rows={4}
+                    placeholder="Escribe aquí la respuesta para el cliente..."
+                    value={textoRespuesta}
+                    onChange={(e) => setTextoRespuesta(e.target.value)}
+                    required
+                  />
+                </div>
+              </>
+            )}
+          </Modal.Body>
+          <Modal.Footer>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={cerrarModalRespuesta}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="btn text-white fw-bold px-4"
+              style={{ backgroundColor: "#2ec4b6" }}
+            >
+              Enviar
+            </button>
+          </Modal.Footer>
+        </form>
+      </Modal>
     </div>
   )
 }
