@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react"
-import type { FormEvent } from "react"
+import { useEffect, useRef, useState } from "react"
+import type { ChangeEvent, FormEvent } from "react"
 import CampoFormulario from "../moleculas/CampoFormulario"
 import { listaServicios } from "../../datos/serviciosIniciales"
 import type { Servicio } from "../../datos/serviciosIniciales"
 
 const API_CATALOGO = "http://localhost:8080/api/v1/catalogo"
+const API_CATALOGO_IMAGENES = `${API_CATALOGO}/imagenes`
 
 function GestionCatalogo() {
   const [servicios, setServicios] = useState<Servicio[]>(() => {
@@ -22,8 +23,10 @@ function GestionCatalogo() {
   const [descripcionCorta, setDescripcionCorta] = useState("")
   const [descripcionLarga, setDescripcionLarga] = useState("")
   const [imagenEditando, setImagenEditando] = useState("")
+  const [subiendoImagen, setSubiendoImagen] = useState(false)
   const [idEditando, setIdEditando] = useState<number | null>(null)
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
+  const inputArchivoRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     const cargarServicios = async () => {
@@ -48,6 +51,12 @@ function GestionCatalogo() {
     localStorage.setItem("catalogoSanMarcos", JSON.stringify(nuevaLista))
   }
 
+  const limpiarInputArchivo = () => {
+    if (inputArchivoRef.current) {
+      inputArchivoRef.current.value = ""
+    }
+  }
+
   const abrirCrear = () => {
     setIdEditando(null)
     setNombre("")
@@ -56,6 +65,7 @@ function GestionCatalogo() {
     setDescripcionCorta("")
     setDescripcionLarga("")
     setImagenEditando("")
+    limpiarInputArchivo()
     setMostrarFormulario(true)
   }
 
@@ -67,6 +77,7 @@ function GestionCatalogo() {
     setDescripcionCorta(item.descripcionCorta || "")
     setDescripcionLarga(item.descripcionLarga || "")
     setImagenEditando(item.imagen || "")
+    limpiarInputArchivo()
     setMostrarFormulario(true)
   }
 
@@ -78,6 +89,54 @@ function GestionCatalogo() {
     setDescripcionCorta("")
     setDescripcionLarga("")
     setImagenEditando("")
+    setSubiendoImagen(false)
+    limpiarInputArchivo()
+  }
+
+  const quitarImagen = () => {
+    setImagenEditando("")
+    limpiarInputArchivo()
+  }
+
+  const manejarSubidaImagen = async (e: ChangeEvent<HTMLInputElement>) => {
+    const archivo = e.target.files?.[0]
+    if (!archivo) return
+
+    if (!archivo.type.startsWith("image/")) {
+      alert("Solo se permiten archivos en formato de imagen (JPG, PNG, WEBP, GIF).")
+      limpiarInputArchivo()
+      return
+    }
+
+    const token = localStorage.getItem("tokenSanMarcos")
+    const formData = new FormData()
+    formData.append("archivo", archivo)
+
+    setSubiendoImagen(true)
+    try {
+      const respuesta = await fetch(API_CATALOGO_IMAGENES, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData
+      })
+
+      if (!respuesta.ok) {
+        const errorData = await respuesta.json().catch(() => null)
+        alert(errorData?.mensaje || "No se pudo subir la imagen al servidor.")
+        limpiarInputArchivo()
+        return
+      }
+
+      const data: { ruta?: string } = await respuesta.json()
+      if (data.ruta) {
+        setImagenEditando(data.ruta)
+      }
+    } catch {
+      alert("Error de conexión al subir la imagen.")
+      limpiarInputArchivo()
+    } finally {
+      setSubiendoImagen(false)
+    }
   }
 
   const guardarServicio = async (e: FormEvent<HTMLFormElement>) => {
@@ -282,6 +341,50 @@ function GestionCatalogo() {
               </div>
             </div>
 
+            <div className="row g-3 mt-1">
+              <div className="col-12">
+                <label htmlFor="imagenServicio" className="form-label fw-semibold">
+                  Imagen del Servicio (formato de imagen)
+                </label>
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                  <input
+                    ref={inputArchivoRef}
+                    id="imagenServicio"
+                    type="file"
+                    accept="image/*"
+                    className="form-control"
+                    style={{ maxWidth: "420px" }}
+                    onChange={manejarSubidaImagen}
+                    disabled={subiendoImagen}
+                  />
+                  {imagenEditando && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-danger btn-sm"
+                      onClick={quitarImagen}
+                    >
+                      Quitar imagen
+                    </button>
+                  )}
+                </div>
+                {subiendoImagen && (
+                  <small className="text-primary d-block mt-1">
+                    Subiendo imagen al proyecto...
+                  </small>
+                )}
+                {imagenEditando && (
+                  <div className="mt-2">
+                    <img
+                      src={imagenEditando}
+                      alt="Vista previa"
+                      className="rounded-3 border"
+                      style={{ width: "96px", height: "64px", objectFit: "cover" }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="d-flex gap-2 justify-content-end mt-4">
               <button type="button" className="btn btn-secondary" onClick={cancelar}>
                 Cancelar
@@ -290,8 +393,9 @@ function GestionCatalogo() {
                 type="submit"
                 className="btn text-white fw-bold px-4"
                 style={{ backgroundColor: "#2ec4b6" }}
+                disabled={subiendoImagen}
               >
-                Guardar
+                {subiendoImagen ? "Subiendo..." : "Guardar"}
               </button>
             </div>
           </form>
@@ -304,6 +408,7 @@ function GestionCatalogo() {
             <thead className="table-light">
               <tr>
                 <th>ID</th>
+                <th>Imagen</th>
                 <th>Nombre</th>
                 <th>Categoria</th>
                 <th>Precio</th>
@@ -313,7 +418,7 @@ function GestionCatalogo() {
             <tbody>
               {servicios.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-4 text-muted">
+                  <td colSpan={6} className="text-center py-4 text-muted">
                     No hay servicios registrados en el catalogo.
                   </td>
                 </tr>
@@ -321,6 +426,23 @@ function GestionCatalogo() {
                 servicios.map((s) => (
                   <tr key={s.id}>
                     <td>{s.id}</td>
+                    <td>
+                      {s.imagen ? (
+                        <img
+                          src={s.imagen}
+                          alt={s.nombre}
+                          className="rounded-2 border"
+                          style={{ width: "48px", height: "48px", objectFit: "cover" }}
+                        />
+                      ) : (
+                        <div
+                          className="rounded-2 bg-light border d-flex align-items-center justify-content-center text-muted"
+                          style={{ width: "48px", height: "48px", fontSize: "10px" }}
+                        >
+                          Sin img
+                        </div>
+                      )}
+                    </td>
                     <td className="fw-semibold">{s.nombre}</td>
                     <td>
                       <span className="badge text-white" style={{ backgroundColor: "#2ec4b6" }}>
